@@ -177,7 +177,7 @@ function parseAgentBody(body: Record<string, unknown>) {
   const name = String(body.name || '').trim()
   const handle = String(body.handle || '').trim().toLowerCase()
   const avatarEmoji = String(body.avatarEmoji || '✦').trim().slice(0, 8) || '✦'
-  const avatarColor = String(body.avatarColor || '#1f6f62')
+  const avatarColor = String(body.avatarColor || '#1c1f26')
   const systemPrompt = String(body.systemPrompt || '').trim()
   const approverPolicy = String(body.approverPolicy || 'admins')
   const enabled = body.enabled !== false
