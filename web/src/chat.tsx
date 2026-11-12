@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api, connectWs, mergeMessages } from './api'
+import { avatarBackground } from './avatar'
 import { ApprovalCard, Steps } from './cards'
 import { errorText, useI18n } from './i18n'
 import { Markdown } from './markdown'
@@ -112,7 +113,7 @@ function Sidebar() {
       <nav>
         {agents.filter((agent) => agent.enabled).map((agent) => (
           <button key={agent.id} className="side-link" type="button" onClick={() => void openDm({ agentId: agent.id })}>
-            <span className="avatar sm" style={{ background: agent.avatarColor }}>{agent.avatarEmoji}</span>
+            <span className="avatar sm" style={{ background: avatarBackground(agent.id) }}>{agent.avatarEmoji}</span>
             <span>{agent.name}</span>
             <small>@{agent.handle}</small>
           </button>
@@ -192,13 +193,13 @@ function DmModal({ onClose, onPick }: { onClose: () => void; onPick: (body: { us
         <div className="pick-list">
           {agents.filter((agent) => agent.enabled).map((agent) => (
             <button key={agent.id} type="button" onClick={() => onPick({ agentId: agent.id })}>
-              <span className="avatar sm" style={{ background: agent.avatarColor }}>{agent.avatarEmoji}</span>
+              <span className="avatar sm" style={{ background: avatarBackground(agent.id) }}>{agent.avatarEmoji}</span>
               {agent.name} <small>@{agent.handle}</small>
             </button>
           ))}
           {users.filter((user) => user.id !== me.id).map((user) => (
             <button key={user.id} type="button" onClick={() => onPick({ userId: user.id })}>
-              <span className="avatar sm">{user.displayName.slice(0, 1)}</span>
+              <span className="avatar sm" style={{ background: avatarBackground(user.id) }}>{user.displayName.slice(0, 1)}</span>
               {user.displayName} <small>@{user.handle}</small>
             </button>
           ))}
@@ -474,9 +475,9 @@ function MessageView({
   return (
     <article className={`msg ${message.authorType}`}>
       {message.authorType === 'agent' ? (
-        <span className="avatar" style={{ background: agent?.avatarColor || '#1f6f62' }}>{agent?.avatarEmoji || '✦'}</span>
+        <span className="avatar" style={{ background: avatarBackground(agent?.id || name) }}>{agent?.avatarEmoji || '✦'}</span>
       ) : (
-        <span className="avatar human">{(user?.displayName || '?').slice(0, 1)}</span>
+        <span className="avatar" style={{ background: avatarBackground(user?.id || name) }}>{(user?.displayName || '?').slice(0, 1)}</span>
       )}
       <div className="msg-body">
         <header>

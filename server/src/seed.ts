@@ -20,7 +20,7 @@ export async function seedWorkspace() {
   const agentId = randomUUID()
   await q(
     `insert into agents (id, name, handle, avatar_emoji, avatar_color, system_prompt, approver_policy, enabled)
-     values ($1, '小舟', 'zhou', '舟', '#1f6f62', $2, 'admins', true)`,
+     values ($1, '小舟', 'zhou', '舟', '#1c1f26', $2, 'admins', true)`,
     [
       agentId,
       '你是 Crewly 里的值班助手，名字叫小舟。你和团队待在同一个频道里。说话短、具体，用同事的语气。先用工具核对事实，再下结论。创建 GitHub issue 或发送 webhook 时必须调用工具，等人类批准，不要假装已经做完。信息不够时，先问一个最关键的问题。',

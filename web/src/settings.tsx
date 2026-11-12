@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { NavLink, useNavigate, useParams } from 'react-router-dom'
 import { api } from './api'
+import { avatarBackground } from './avatar'
 import { useChat } from './chat'
 import { errorText, useI18n } from './i18n'
 import type { Agent, AuditEvent, Invite, ToolInfo } from './types'
@@ -69,7 +70,7 @@ function AgentsTab() {
       name: '',
       handle: '',
       avatarEmoji: '✦',
-      avatarColor: '#1f6f62',
+      avatarColor: '#1c1f26',
       systemPrompt: '',
       approverPolicy: 'admins',
       enabled: true,
@@ -150,7 +151,7 @@ function AgentsTab() {
         <button className="btn ghost" type="button" onClick={() => setDraft(blank(catalog))}>{t('newAgent')}</button>
         {agents.map((agent) => (
           <button key={agent.id} type="button" className={draft.id === agent.id ? 'active' : ''} onClick={() => setDraft(fromAgent(agent, catalog))}>
-            <span className="avatar sm" style={{ background: agent.avatarColor }}>{agent.avatarEmoji}</span>
+            <span className="avatar sm" style={{ background: avatarBackground(agent.id) }}>{agent.avatarEmoji}</span>
             {agent.name}
           </button>
         ))}
@@ -158,10 +159,7 @@ function AgentsTab() {
       <form className="agent-form" onSubmit={save}>
         <label className="field"><span>{t('displayName')}</span><input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} required /></label>
         <label className="field"><span>{t('handle')}</span><input value={draft.handle} onChange={(event) => setDraft({ ...draft, handle: event.target.value })} required /></label>
-        <div className="row">
-          <label className="field"><span>{t('emoji')}</span><input value={draft.avatarEmoji} maxLength={8} onChange={(event) => setDraft({ ...draft, avatarEmoji: event.target.value })} /></label>
-          <label className="field"><span>{t('color')}</span><input type="color" value={draft.avatarColor} onChange={(event) => setDraft({ ...draft, avatarColor: event.target.value })} /></label>
-        </div>
+        <label className="field"><span>{t('emoji')}</span><input value={draft.avatarEmoji} maxLength={8} onChange={(event) => setDraft({ ...draft, avatarEmoji: event.target.value })} /></label>
         <label className="field"><span>{t('systemPrompt')}</span><textarea value={draft.systemPrompt} rows={6} onChange={(event) => setDraft({ ...draft, systemPrompt: event.target.value })} required /></label>
         <label className="check"><input type="checkbox" checked={draft.enabled} onChange={(event) => setDraft({ ...draft, enabled: event.target.checked })} /> {t('enabled')}</label>
         <label className="field">

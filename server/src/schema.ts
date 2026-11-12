@@ -49,7 +49,7 @@ create table if not exists agents (
   name text not null,
   handle text not null unique,
   avatar_emoji text not null default '✦',
-  avatar_color text not null default '#1f6f62',
+  avatar_color text not null default '#1c1f26',
   system_prompt text not null,
   approver_policy text not null default 'admins' check (approver_policy in ('admins', 'any_member', 'specific')),
   enabled boolean not null default true,
