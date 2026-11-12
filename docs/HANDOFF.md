@@ -99,20 +99,22 @@ Test-only: `CREWLY_INLINE_AGENTS`, `CREWLY_MOCK_DELAY_MS`, `CREWLY_RECORD_TOOLS`
 ## Done
 
 - Schema, auth, invites, channels, DMs, messages, threads, agents, tools, runner, approvals, audit, demo model, websocket broadcast, Docker Compose, approval tests.
+- React client: Simplified Chinese by default, English toggle, channels, DMs, threads, markdown, mentions, streaming step list, approval cards with press-and-hold, agent settings, invites, audit, account password change.
+- Verified in demo mode: `npm test` (approval gate, exact parameters, approve, deny, non-admin 403, calculator, SSRF). A running server accepted signup, `@zhou` calculator (`96` plus a step list), a denied GitHub issue, and an approved issue that simulated because no token was set. HTTP reads of those messages and the audit log match. Screenshots: main chat and a pending approval card.
 
 ## Known gaps
 
-- Web client is still being built in `web/`. The API is what the tests exercise.
 - No agent-to-agent handoff.
 - No search, uploads, edit/delete, or read receipts.
-- Realtime is single-process.
+- Realtime is single-process. Run one app replica.
 - Demo heuristics only notice a handful of phrasings. A real key uses the model instead.
 - Public channel membership is "everyone". There are no private human channels.
 - Admin password reset for someone else is not implemented. Use an invite for a new account, or change your own password.
 - Startup SQL is `create table if not exists` only. Column changes need a deliberate migration.
+- This environment had no Docker daemon, so `docker compose up` was not executed here. The image is a normal Node 22 multi-stage build; the same server was run against local Postgres.
 
 ## Next
 
-1. Finish the React client: Chinese/English, channels, threads, streaming steps, approval card with press-and-hold, agent settings, invites, audit. Click through signup, mention, approve, and deny in demo mode.
-2. Screenshot the chat and an approval card.
-3. Optional: agent handoff, message search, `LISTEN/NOTIFY` so more than one app process can share events.
+1. Boot the compose stack on a machine with Docker and confirm the demo login.
+2. Point `LLM_API_KEY` at a real OpenAI-compatible model and watch a streamed tool call.
+3. Agent handoff, message search, and `LISTEN/NOTIFY` if more than one app process is required.
