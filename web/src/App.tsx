@@ -6,20 +6,20 @@ import { ChatProvider, Shell } from './chat'
 import { useI18n } from './i18n'
 import type { Bootstrap } from './types'
 
-export function App() {
+export function App({ Router = BrowserRouter, preview = false }: { Router?: typeof BrowserRouter; preview?: boolean } = {}) {
   return (
-    <BrowserRouter>
+    <Router>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/invite/:token" element={<RegisterPage />} />
-        <Route path="/*" element={<RequireAuth />} />
+        <Route path="/*" element={<RequireAuth preview={preview} />} />
       </Routes>
-    </BrowserRouter>
+    </Router>
   )
 }
 
-function RequireAuth() {
+function RequireAuth({ preview }: { preview: boolean }) {
   const [boot, setBoot] = useState<Bootstrap | null>(null)
   const [failed, setFailed] = useState(false)
   const nav = useNavigate()
@@ -40,7 +40,7 @@ function RequireAuth() {
   if (failed) return <div className="boot">{t('err.internal')}</div>
   if (!boot) return <div className="boot">Crewly</div>
   return (
-    <ChatProvider initial={boot} reload={load}>
+    <ChatProvider initial={boot} reload={load} preview={preview}>
       <Shell />
     </ChatProvider>
   )

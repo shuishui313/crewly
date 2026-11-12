@@ -5,10 +5,12 @@ import { avatarBackground } from './avatar'
 import { ApprovalCard, Steps } from './cards'
 import { errorText, useI18n } from './i18n'
 import { Markdown } from './markdown'
+import { Icon } from './icons'
 import { Settings } from './settings'
 import type { Agent, Bootstrap, Channel, Message, User } from './types'
 
 type ChatContextValue = Bootstrap & {
+  preview: boolean
   channels: Channel[]
   refresh: () => Promise<void>
   notify: (text: string) => void
@@ -23,7 +25,10 @@ export function useChat() {
   return ctx
 }
 
-export function ChatProvider({ initial, reload, children }: { initial: Bootstrap; reload: () => Promise<void>; children: ReactNode }) {
+export function ChatProvider({ initial, reload, preview, children }: { initial: Bootstrap; reload: () => Promise<void>; preview: boolean; children: ReactNode }) {
+  const { locale, t } = useI18n()
+  const workspaceLabel = locale === 'zh' ? '团队工作区' : 'Team workspace'
+  const previewLabel = locale === 'zh' ? '交互预览' : 'Interactive preview'
   const [toast, setToast] = useState<string | null>(null)
   const [navOpen, setNavOpen] = useState(false)
   const notify = (text: string) => {
@@ -31,12 +36,18 @@ export function ChatProvider({ initial, reload, children }: { initial: Bootstrap
     window.setTimeout(() => setToast((current) => (current === text ? null : current)), 2800)
   }
   const value = useMemo(
-    () => ({ ...initial, refresh: reload, notify, setNavOpen }),
-    [initial, reload],
+    () => ({ ...initial, preview, refresh: reload, notify, setNavOpen }),
+    [initial, preview, reload],
   )
   return (
     <ChatContext.Provider value={value}>
       <div className={navOpen ? 'shell nav-open' : 'shell'}>
+        <header className="workspace-bar">
+          <div className="workspace-brand"><span className="mark"><Icon name="logo" /></span><strong>Crewly</strong></div>
+          <span className="workspace-divider" />
+          <span className="workspace-name">{workspaceLabel}</span>
+          {preview || initial.mockMode ? <span className="preview-mode"><i />{preview ? previewLabel : t('demoBadge')}</span> : null}
+        </header>
         {children}
         {navOpen ? <button className="scrim" aria-label="close" onClick={() => setNavOpen(false)} /> : null}
         {toast ? <div className="toast" role="status">{toast}</div> : null}
@@ -95,50 +106,52 @@ function Sidebar() {
 
   return (
     <aside className="sidebar">
-      <div className="brand-row">
-        <span className="mark" aria-hidden />
-        <div className="brand">Crewly</div>
+      <div className="side-content">
+        <div className="side-section">
+          <p className="side-label">{t('channels')}</p>
+          <button className="side-icon" type="button" title={t('newChannel')} aria-label={t('newChannel')} onClick={() => setModal('channel')}><Icon name="plus" /></button>
+        </div>
+        <nav aria-label={t('channels')}>
+          {publicChannels.map((channel) => (
+            <NavLink key={channel.id} to={`/c/${channel.id}`} className="side-link">
+              <Icon name="hash" /><span>{channel.name}</span>
+              {channel.pendingCount > 0 ? <em className="badge">{channel.pendingCount}</em> : null}
+            </NavLink>
+          ))}
+        </nav>
+        <div className="side-section"><p className="side-label">{t('agents')}</p></div>
+        <nav aria-label={t('agents')}>
+          {agents.filter((agent) => agent.enabled).map((agent) => (
+            <button key={agent.id} className="side-link" type="button" onClick={() => void openDm({ agentId: agent.id })}>
+              <span className="avatar sm agent-avatar">{agent.avatarEmoji}</span>
+              <span>{agent.name}</span>
+              <small>@{agent.handle}</small>
+            </button>
+          ))}
+        </nav>
+        <div className="side-section">
+          <p className="side-label">{t('direct')}</p>
+          <button className="side-icon" type="button" title={t('newDm')} aria-label={t('newDm')} onClick={() => setModal('dm')}><Icon name="plus" /></button>
+        </div>
+        <nav aria-label={t('direct')}>
+          {dms.map((channel) => (
+            <NavLink key={channel.id} to={`/c/${channel.id}`} className="side-link">
+              <Icon name="chat" /><span>{channel.name}</span>
+              {channel.pendingCount > 0 ? <em className="badge">{channel.pendingCount}</em> : null}
+            </NavLink>
+          ))}
+        </nav>
       </div>
-      <button className="side-add" type="button" onClick={() => setModal('channel')}>+ {t('newChannel')}</button>
-      <p className="side-label">{t('channels')}</p>
-      <nav>
-        {publicChannels.map((channel) => (
-          <NavLink key={channel.id} to={`/c/${channel.id}`} className="side-link">
-            <span># {channel.name}</span>
-            {channel.pendingCount > 0 ? <em className="badge">{channel.pendingCount}</em> : null}
-          </NavLink>
-        ))}
-      </nav>
-      <p className="side-label">{t('agents')}</p>
-      <nav>
-        {agents.filter((agent) => agent.enabled).map((agent) => (
-          <button key={agent.id} className="side-link" type="button" onClick={() => void openDm({ agentId: agent.id })}>
-            <span className="avatar sm" style={{ background: avatarBackground(agent.id) }}>{agent.avatarEmoji}</span>
-            <span>{agent.name}</span>
-            <small>@{agent.handle}</small>
-          </button>
-        ))}
-      </nav>
-      <p className="side-label">{t('direct')}</p>
-      <button className="side-add quiet" type="button" onClick={() => setModal('dm')}>+ {t('newDm')}</button>
-      <nav>
-        {dms.map((channel) => (
-          <NavLink key={channel.id} to={`/c/${channel.id}`} className="side-link">
-            <span>{channel.name}</span>
-            {channel.pendingCount > 0 ? <em className="badge">{channel.pendingCount}</em> : null}
-          </NavLink>
-        ))}
-      </nav>
       <div className="side-footer">
-        <div>
-          <strong>{me.displayName}</strong>
-          <small>{me.role === 'admin' ? t('admin') : t('member')} · @{me.handle}</small>
+        <NavLink to={me.role === 'admin' ? '/settings/agents' : '/settings/account'} className="side-link"><Icon name="settings" />{t('settings')}</NavLink>
+        <div className="profile">
+          <span className="avatar sm" style={{ background: avatarBackground(me.id) }}>{me.displayName.slice(0, 1)}</span>
+          <div className="profile-name"><strong>{me.displayName}</strong><small>{me.role === 'admin' ? t('admin') : t('member')}</small></div>
+          <div className="lang" aria-label={t('language')}>
+            <button type="button" aria-pressed={locale === 'zh'} onClick={() => setLocale('zh', true)}>中</button>
+            <button type="button" aria-pressed={locale === 'en'} onClick={() => setLocale('en', true)}>EN</button>
+          </div>
         </div>
-        <div className="lang">
-          <button type="button" aria-pressed={locale === 'zh'} onClick={() => setLocale('zh', true)}>中</button>
-          <button type="button" aria-pressed={locale === 'en'} onClick={() => setLocale('en', true)}>EN</button>
-        </div>
-        <NavLink to={me.role === 'admin' ? '/settings/agents' : '/settings/account'} className="side-link">{t('settings')}</NavLink>
       </div>
       {modal === 'channel' ? <ChannelModal onClose={() => setModal(null)} /> : null}
       {modal === 'dm' ? <DmModal onClose={() => setModal(null)} onPick={openDm} /> : null}
@@ -213,8 +226,11 @@ function DmModal({ onClose, onPick }: { onClose: () => void; onPick: (body: { us
 function ChannelView() {
   const { channelId = '' } = useParams()
   const { t, locale } = useI18n()
-  const { channels, agents, users, me, mockMode, model, refresh, notify, setNavOpen } = useChat()
+  const { channels, agents, users, me, mockMode, model, preview, refresh, notify, setNavOpen } = useChat()
   const channel = channels.find((item) => item.id === channelId)
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const inChannelAgents = agents.filter((agent) => agent.enabled && (agent.channelIds.includes(channelId) || channel?.peers.some((peer) => peer.id === agent.id)))
+  const detailsLabel = locale === 'zh' ? '会话详情' : 'Conversation details'
   const [messages, setMessages] = useState<Message[]>([])
   const [draft, setDraft] = useState('')
   const [replyTo, setReplyTo] = useState<string | null>(null)
@@ -310,6 +326,23 @@ function ChannelView() {
     })
   }
 
+  function insertMention(handle?: string) {
+    const textarea = box.current
+    if (!textarea) return
+    const start = textarea.selectionStart
+    const end = textarea.selectionEnd
+    const lead = start > 0 && !/\s/.test(draft[start - 1]!) ? ' ' : ''
+    const token = handle ? `@${handle} ` : '@'
+    const next = draft.slice(0, start) + lead + token + draft.slice(end)
+    const caret = start + lead.length + token.length
+    setDraft(next)
+    syncMention(next, caret)
+    requestAnimationFrame(() => {
+      textarea.focus()
+      textarea.setSelectionRange(caret, caret)
+    })
+  }
+
   async function send() {
     const text = draft.trim()
     if (!text || sending) return
@@ -343,105 +376,155 @@ function ChannelView() {
   return (
     <>
       <header className="chat-head">
-        <button className="icon-btn" type="button" onClick={() => setNavOpen(true)} aria-label={t('menu')}>☰</button>
-        <div>
-          <h1>{channel ? (channel.kind === 'channel' ? `# ${channel.name}` : channel.name) : '…'}</h1>
-          <p>{channel?.description || (mockMode ? t('mockBanner') : model || '')}</p>
+        <button className="icon-btn" type="button" onClick={() => setNavOpen(true)} aria-label={t('menu')}><Icon name="menu" /></button>
+        <span className="channel-symbol"><Icon name={channel?.kind === 'dm' ? 'chat' : 'hash'} /></span>
+        <div className="channel-title">
+          <h1>{channel?.name || '…'}</h1>
+          {channel?.description || model ? <p>{channel?.description || model}</p> : null}
         </div>
+        <button className="details-button" type="button" aria-label={detailsLabel} aria-expanded={detailsOpen} aria-controls="channel-details" onClick={() => setDetailsOpen(!detailsOpen)}><Icon name="panel" /><span>{detailsLabel}</span></button>
       </header>
-      {mockMode ? <div className="banner" data-testid="mock-banner">{t('mockBanner')}</div> : null}
-      <div
-        className="stream"
-        data-testid="message-list"
-        ref={stream}
-        onScroll={(event) => {
-          const el = event.currentTarget
-          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 90
-        }}
-      >
-        {roots.length === 0 ? <div className="empty">{t('emptyChannel')}</div> : null}
-        {roots.map((root, index) => {
-          const replies = byRoot.get(root.id) || []
-          const auto = replies.some((reply) => reply.authorType === 'agent' || reply.kind === 'approval')
-          const pending = replies.some((reply) => reply.kind === 'approval' && reply.metadata.status === 'pending')
-          const open = pending || (threadOpen[root.id] ?? auto)
-          const prev = roots[index - 1]
-          const showDay = !prev || dayKey(prev.createdAt) !== dayKey(root.createdAt)
-          return (
-            <div key={root.id}>
-              {showDay ? <div className="day-chip">{dayLabel(root.createdAt, locale, t('today'), t('yesterday'))}</div> : null}
-              <MessageView message={root} users={users} agents={agents} onReply={() => { setReplyTo(root.id); box.current?.focus() }} />
-              {replies.length > 0 && !pending ? (
-                <button
-                  className="thread-toggle"
-                  type="button"
-                  onClick={() => setThreadOpen((current) => ({ ...current, [root.id]: !open }))}
-                >
-                  {open ? t('collapse') : `${replies.length} ${t('replies')}`}
-                </button>
-              ) : null}
-              {open ? (
-                <div className="replies">
-                  {replies.map((reply) => (
-                    <MessageView key={reply.id} message={reply} users={users} agents={agents} me={me} notify={notify} onDone={async () => {
-                      const fresh = await api.messages(channelId)
-                      setMessages((prev) => mergeMessages(prev, fresh.messages))
-                      await refresh()
-                    }} onReply={() => { setReplyTo(root.id); box.current?.focus() }} />
-                  ))}
+      <div className={detailsOpen ? 'chat-layout has-details' : 'chat-layout'}>
+        <section className="conversation" aria-label={channel?.name}>
+          <div
+            className="stream"
+            data-testid="message-list"
+            ref={stream}
+            onScroll={(event) => {
+              const el = event.currentTarget
+              stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 90
+            }}
+          >
+            <div className="stream-inner">
+            {roots.length === 0 ? <div className="empty">{t('emptyChannel')}</div> : null}
+            {roots.map((root, index) => {
+              const replies = byRoot.get(root.id) || []
+              const auto = replies.some((reply) => reply.authorType === 'agent' || reply.kind === 'approval')
+              const pending = replies.some((reply) => reply.kind === 'approval' && reply.metadata.status === 'pending')
+              const open = pending || (threadOpen[root.id] ?? auto)
+              const prev = roots[index - 1]
+              const showDay = !prev || dayKey(prev.createdAt) !== dayKey(root.createdAt)
+              return (
+                <div key={root.id}>
+                  {showDay ? <div className="day-chip">{dayLabel(root.createdAt, locale, t('today'), t('yesterday'))}</div> : null}
+                  <MessageView message={root} users={users} agents={agents} onReply={() => { setReplyTo(root.id); box.current?.focus() }} />
+                  {replies.length > 0 && !pending ? (
+                    <button
+                      className="thread-toggle"
+                      type="button"
+                      onClick={() => setThreadOpen((current) => ({ ...current, [root.id]: !open }))}
+                    >
+                      {open ? t('collapse') : `${replies.length} ${t('replies')}`}
+                    </button>
+                  ) : null}
+                  {open ? (
+                    <div className="replies">
+                      {replies.map((reply) => (
+                        <MessageView key={reply.id} message={reply} users={users} agents={agents} me={me} notify={notify} onDone={async () => {
+                          const fresh = await api.messages(channelId)
+                          setMessages((prev) => mergeMessages(prev, fresh.messages))
+                          await refresh()
+                        }} onReply={() => { setReplyTo(root.id); box.current?.focus() }} />
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
-              ) : null}
+              )
+            })}
             </div>
-          )
-        })}
-      </div>
-      <div className="composer-dock">
-        {replyTarget ? (
-          <div className="replying">
-            <span>{t('replying')} · {snippet(replyTarget.body)}</span>
-            <button type="button" onClick={() => setReplyTo(null)}>{t('cancelReply')}</button>
           </div>
-        ) : null}
-        {choices.length > 0 ? (
-          <div className="mention-menu" role="listbox">
-            {choices.map((choice, index) => (
-              <button key={choice.handle} type="button" className={index === mentionIndex ? 'active' : ''} onMouseDown={(event) => { event.preventDefault(); applyMention(choice.handle) }}>
-                @{choice.handle} <small>{choice.name}</small>
-              </button>
-            ))}
+          <div className="composer-dock">
+            <div className="composer-inner">
+            {replyTarget ? (
+              <div className="replying">
+                <span>{t('replying')} · {snippet(replyTarget.body)}</span>
+                <button type="button" onClick={() => setReplyTo(null)}>{t('cancelReply')}</button>
+              </div>
+            ) : null}
+            {choices.length > 0 ? (
+              <div className="mention-menu" role="listbox">
+                {choices.map((choice, index) => (
+                  <button key={choice.handle} type="button" className={index === mentionIndex ? 'active' : ''} onMouseDown={(event) => { event.preventDefault(); applyMention(choice.handle) }}>
+                    @{choice.handle} <small>{choice.name}</small>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            <div className="composer">
+              <textarea
+                aria-label={t('composerPlaceholder')}
+                ref={box}
+                data-testid="composer"
+                rows={1}
+                placeholder={t('composerPlaceholder')}
+                value={draft}
+                onChange={(event) => {
+                  setDraft(event.target.value)
+                  syncMention(event.target.value, event.target.selectionStart)
+                }}
+                onKeyDown={(event) => {
+                  if (event.nativeEvent.isComposing) return
+                  if (event.key === 'Escape' && choices.length) {
+                    setMention(null)
+                    return
+                  }
+                  if (choices.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+                    event.preventDefault()
+                    setMentionIndex((current) => (event.key === 'ArrowDown' ? (current + 1) % choices.length : (current + choices.length - 1) % choices.length))
+                    return
+                  }
+                  if (choices.length && event.key === 'Enter' && !event.shiftKey) {
+                    event.preventDefault()
+                    applyMention(choices[Math.min(mentionIndex, choices.length - 1)]!.handle)
+                    return
+                  }
+                  if (event.key === 'Enter' && !event.shiftKey && !window.matchMedia('(max-width: 860px)').matches) {
+                    event.preventDefault()
+                    void send()
+                  }
+                }}
+              />
+              <button
+                className="mention-button"
+                type="button"
+                aria-label={locale === 'zh' ? '提及成员或代理' : 'Mention a person or agent'}
+                onClick={() => insertMention()}
+              ><Icon name="at" /></button>
+              <button
+                className="btn solid send-button"
+                type="button"
+                aria-label={t('send')}
+                title={t('send')}
+                data-testid="send"
+                disabled={sending || !draft.trim()}
+                onClick={() => void send()}
+              ><Icon name="send" /></button>
+            </div>
+            </div>
           </div>
+        </section>
+        {detailsOpen ? (
+          <aside className="details-panel" id="channel-details" aria-label={detailsLabel}>
+            <div className="details-head"><h2>{detailsLabel}</h2><button className="side-icon" aria-label={t('close')} type="button" onClick={() => setDetailsOpen(false)}><Icon name="close" /></button></div>
+            <div className="details-section">
+              <h3>{locale === 'zh' ? '会话中的代理' : 'Agents in this conversation'}</h3>
+              {inChannelAgents.length === 0 ? <p className="muted">{locale === 'zh' ? '此会话暂无代理。' : 'There are no agents in this conversation.'}</p> : null}
+              {inChannelAgents.map((agent) => (
+                <div className="agent-card" key={agent.id}>
+                  <div className="agent-identity">
+                    <span className="avatar agent-avatar">{agent.avatarEmoji}</span>
+                    <div><strong>{agent.name}</strong><small>@{agent.handle}</small></div>
+                  </div>
+                  <button className="agent-mention" type="button" onClick={() => {
+                    insertMention(agent.handle)
+                    if (window.matchMedia('(max-width: 1119px)').matches) setDetailsOpen(false)
+                  }}><Icon name="at" />{locale === 'zh' ? '提及代理' : 'Mention agent'}</button>
+                </div>
+              ))}
+            </div>
+            {mockMode ? <div className="details-section preview-notice" data-testid="mock-banner"><Icon name="info" /><div><strong>{preview ? (locale === 'zh' ? '演示数据' : 'Sample data') : t('demoBadge')}</strong><p>{preview ? (locale === 'zh' ? '消息、代理回复和审批仅在此预览中模拟。' : 'Messages, agent replies and approvals are simulated in this preview.') : t('mockBanner')}</p></div></div> : null}
+          </aside>
         ) : null}
-        <div className="composer">
-          <textarea
-            ref={box}
-            data-testid="composer"
-            rows={1}
-            placeholder={t('composerPlaceholder')}
-            value={draft}
-            onChange={(event) => {
-              setDraft(event.target.value)
-              syncMention(event.target.value, event.target.selectionStart)
-            }}
-            onKeyDown={(event) => {
-              if (choices.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
-                event.preventDefault()
-                setMentionIndex((current) => (event.key === 'ArrowDown' ? (current + 1) % choices.length : (current + choices.length - 1) % choices.length))
-                return
-              }
-              if (choices.length && event.key === 'Enter' && !event.shiftKey) {
-                event.preventDefault()
-                applyMention(choices[Math.min(mentionIndex, choices.length - 1)]!.handle)
-                return
-              }
-              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && !window.matchMedia('(max-width: 860px)').matches) {
-                event.preventDefault()
-                void send()
-              }
-            }}
-          />
-          <button className="btn solid" type="button" data-testid="send" disabled={sending || !draft.trim()} onClick={() => void send()}>{t('send')}</button>
-        </div>
-        <p className="composer-hint">{t('composerHint')}</p>
       </div>
     </>
   )
@@ -473,9 +556,9 @@ function MessageView({
   const name = message.authorType === 'agent' ? agent?.name || message.metadata.agentName || 'Agent' : user?.displayName || '…'
   const steps = message.metadata.steps || []
   return (
-    <article className={`msg ${message.authorType}`}>
+    <article className={`msg ${message.authorType} ${message.kind === 'approval' ? 'msg-approval' : ''}`}>
       {message.authorType === 'agent' ? (
-        <span className="avatar" style={{ background: avatarBackground(agent?.id || name) }}>{agent?.avatarEmoji || '✦'}</span>
+        <span className="avatar agent-avatar">{agent?.avatarEmoji || '✦'}</span>
       ) : (
         <span className="avatar" style={{ background: avatarBackground(user?.id || name) }}>{(user?.displayName || '?').slice(0, 1)}</span>
       )}
@@ -486,7 +569,7 @@ function MessageView({
           {message.metadata.mock ? <span className="pill">{t('demoBadge')}</span> : null}
           {message.metadata.status === 'running' ? <span className="pill work">{t('working')}</span> : null}
           <time>{clock(message.createdAt, locale)}</time>
-          <button type="button" className="reply-btn" onClick={onReply}>{t('reply')}</button>
+          <button type="button" className="reply-btn" aria-label={t('reply')} title={t('reply')} onClick={onReply}><Icon name="reply" /></button>
         </header>
         {message.kind === 'approval' && me && notify && onDone ? (
           <ApprovalCard message={message} me={me} agent={agent} notify={notify} onDone={onDone} />

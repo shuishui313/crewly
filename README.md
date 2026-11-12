@@ -61,6 +61,17 @@ DATABASE_URL=postgres://crewly:crewly@127.0.0.1:5432/crewly SEED_DEMO=true npm s
 
 模型示例：OpenAI `https://api.openai.com/v1`；xAI `https://api.x.ai/v1`；DeepSeek `https://api.deepseek.com/v1`；通义兼容模式 `https://dashscope.aliyuncs.com/compatible-mode/v1`。把供应商文档里的前缀填进 `LLM_BASE_URL`，模型名填进 `LLM_MODEL`。
 
+### 接入本机 Codex
+
+在运行 Crewly 后端的同一个系统账号下安装 Codex CLI，并用 `codex login` 登录。
+直接运行后端时，将 `CREWLY_CODEX_WORKSPACE` 设成 Codex 可查看的 Git 仓库绝对路径。
+如果 CLI 不在 PATH 中，用 `CREWLY_CODEX_BIN` 指定可执行文件。可选的
+`CREWLY_CODEX_STATE_DIR` 可指定一个可写目录保存 CLI 的 SQLite 状态。
+
+重启 Crewly 后，管理员可在「全员」发送 `@codex 简介这个仓库`。
+目前 Codex 使用只读沙箱，回复和进度会显示在原线程里。
+要使用 Mac 上已登录的 CLI，Crewly 后端也需在 Mac 上运行。
+
 ### 怎么加一个工具
 
 工具是 `server/src/tools.ts` 里 `tools` 数组的一项。`sensitivity` 为 `safe` 或 `sensitive`。敏感工具应在参数里要求 `reason`，这段文字会出现在批准卡片上。执行函数只收到去掉 `reason` 之后的参数。

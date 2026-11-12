@@ -11,7 +11,7 @@ import { HttpError } from './errors.js'
 import { hashPassword, verifyPassword } from './password.js'
 import { broadcastAll } from './realtime.js'
 import { decideApproval, markInterruptedRuns, mentionHandles, triggerAgents } from './runner.js'
-import { seedDemoUsers, seedWorkspace } from './seed.js'
+import { seedCodex, seedDemoUsers, seedWorkspace } from './seed.js'
 import { iso, messageJson, userJson, type MessageRow } from './serialize.js'
 import { hashToken, newToken } from './session.js'
 import { getTool, toolCatalog } from './tools.js'
@@ -230,6 +230,7 @@ export async function buildApp() {
   await migrate()
   await markInterruptedRuns()
   if (config.seedWorkspace) await seedWorkspace()
+  await seedCodex()
   if (config.seedDemo) await seedDemoUsers()
 
   const app = Fastify({ logger: config.nodeEnv !== 'test' })
@@ -487,7 +488,8 @@ export async function buildApp() {
       broadcastAll({ type: 'channels.changed' })
       return { channel: (await channelsFor(user.id)).find((item) => item.id === channel!.id) }
     }
-    const agent = await one<{ id: string; name: string; enabled: boolean }>(`select id, name, enabled from agents where id = $1`, [agentId])
+    const agent = await one<{ id: string; name: string; enabled: boolean; backend: string }>(`select id, name, enabled, backend from agents where id = $1`, [agentId])
+    if (agent?.backend === 'codex' && (user.role !== 'admin' || !config.codexWorkspace)) throw new HttpError(403, 'forbidden')
     if (!agent || !agent.enabled) throw new HttpError(404, 'not_found')
     const dmKey = `agent:${user.id}:${agent.id}`
     let channel = await one<{ id: string }>(`select id from channels where dm_key = $1`, [dmKey])
@@ -555,21 +557,22 @@ export async function buildApp() {
       ? await q<{ id: string }>(
           `select a.id from agents a
            join agent_channels ac on ac.agent_id = a.id and ac.channel_id = $1
-           where a.enabled and a.handle = any($2::text[])`,
-          [id, handles],
+           where a.enabled and a.handle = any($2::text[]) and (a.backend = 'llm' or $3::boolean)`,
+          [id, handles, user.role === 'admin' && Boolean(config.codexWorkspace)],
         )
       : []
     const dmAgents =
       channel.kind === 'dm'
         ? await q<{ id: string }>(
             `select a.id from agents a join agent_channels ac on ac.agent_id = a.id
-             where ac.channel_id = $1 and a.enabled`,
-            [id],
+             where ac.channel_id = $1 and a.enabled and (a.backend = 'llm' or $2::boolean)`,
+            [id, user.role === 'admin' && Boolean(config.codexWorkspace)],
           )
         : []
     await triggerAgents({
       channelId: id,
       rootId: threadRoot,
+      request: inserted,
       agentIds: [...mentioned.map((agent) => agent.id), ...dmAgents.map((agent) => agent.id)],
     })
     return { message: messageJson(inserted) }

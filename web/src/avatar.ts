@@ -1,9 +1,9 @@
 const tones = [
-  'linear-gradient(155deg, #3a404a 0%, #121418 100%)',
-  'linear-gradient(155deg, #2c313a 0%, #0c0e11 100%)',
-  'linear-gradient(155deg, #4a5160 0%, #1a1e26 100%)',
-  'linear-gradient(155deg, #343a44 0%, #101216 100%)',
-  'linear-gradient(155deg, #555c69 0%, #22262e 100%)',
+  '#555555',
+  '#383838',
+  '#626262',
+  '#595959',
+  '#292929',
 ]
 
 export function avatarBackground(id: string): string {

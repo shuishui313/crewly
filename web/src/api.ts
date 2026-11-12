@@ -54,7 +54,7 @@ export function connectWs(onEvent: (event: import('./types').WsEvent) => void) {
   const open = () => {
     if (closed) return
     const proto = location.protocol === 'https:' ? 'wss' : 'ws'
-    socket = new WebSocket(`${proto}//${location.host}/ws`)
+    socket = new WebSocket(`${proto}://${location.host}/ws`)
     socket.onmessage = (event) => {
       try {
         onEvent(JSON.parse(String(event.data)))

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { log } from './config.js'
-import { one, q } from './db.js'
+import { config, log } from './config.js'
+import { one, q, tx } from './db.js'
 import { hashPassword } from './password.js'
 import { listTools } from './tools.js'
 
@@ -44,6 +44,27 @@ export async function seedWorkspace() {
     ],
   )
   log('seeded workspace channels and agent 小舟')
+}
+
+export async function seedCodex() {
+  if (!config.codexWorkspace) return
+  await tx(async (client) => {
+    const inserted = await client.query<{ id: string }>(
+      `insert into agents (id, name, handle, avatar_emoji, system_prompt, backend)
+       select $1, 'Codex', 'codex', 'C', '只读分析当前 Crewly 仓库。', 'codex'
+       where not exists (select 1 from users where handle = 'codex')
+       on conflict (handle) do nothing returning id`,
+      [randomUUID()],
+    )
+    if (inserted.rows[0]) {
+      await client.query(
+        `insert into agent_channels (agent_id, channel_id)
+         select $1, id from channels where slug = 'general' and kind = 'channel'
+         on conflict do nothing`,
+        [inserted.rows[0].id],
+      )
+    }
+  })
 }
 
 export async function seedDemoUsers() {

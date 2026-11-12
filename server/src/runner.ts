@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { runCodex } from './codex.js'
 import { config, log, mockMode } from './config.js'
 import { one, q } from './db.js'
 import { HttpError, safeError } from './errors.js'
@@ -40,6 +41,7 @@ type AgentRow = {
   name: string
   handle: string
   system_prompt: string
+  backend: 'llm' | 'codex'
 }
 
 const locks = new Map<string, Promise<void>>()
@@ -192,7 +194,7 @@ function buildSystem(agent: AgentRow): string {
   ].join('\n')
 }
 
-async function transcript(rootId: string): Promise<{ messages: ChatMessage[]; zh: boolean }> {
+async function transcript(rootId: string, codex?: { agentId: string; request: MessageRow }): Promise<{ messages: ChatMessage[]; zh: boolean }> {
   const rows = await q<MessageRow>(
     `select * from messages where id = $1 or thread_root_id = $1 order by created_at asc`,
     [rootId],
@@ -202,6 +204,9 @@ async function transcript(rootId: string): Promise<{ messages: ChatMessage[]; zh
   for (const row of rows) {
     const metadata = asObject<Record<string, unknown>>(row.metadata, {})
     if (row.author_type === 'system') continue
+    if (codex && row.id === codex.request.id) break
+    if (codex && row.author_type === 'agent' && (row.author_id !== codex.agentId || row.kind !== 'text')) continue
+    if (codex && row.author_type === 'user' && row.author_id !== codex.request.author_id) continue
     if (row.kind === 'approval') {
       messages.push({
         role: 'assistant',
@@ -215,6 +220,10 @@ async function transcript(rootId: string): Promise<{ messages: ChatMessage[]; zh
     } else if (row.author_type === 'agent' && row.kind === 'text' && row.body.trim()) {
       messages.push({ role: 'assistant', content: row.body })
     }
+  }
+  if (codex) {
+    messages.push({ role: 'user', content: codex.request.body })
+    humanBits.push(codex.request.body)
   }
   const sliced = messages.slice(-30)
   return { messages: sliced, zh: isZh(humanBits.join('\n')) }
@@ -265,7 +274,7 @@ async function processQueue(run: RunRow, locale: 'zh' | 'en'): Promise<boolean> 
     [run.agent_id],
   )
   const approvalByTool = new Map(flags.map((row) => [row.tool_name, row.requires_approval]))
-  const agent = await one<AgentRow>(`select id, name, handle, system_prompt from agents where id = $1`, [run.agent_id])
+  const agent = await one<AgentRow>(`select id, name, handle, system_prompt, backend from agents where id = $1`, [run.agent_id])
 
   while (queue.nextIndex < queue.calls.length) {
     const call = queue.calls[queue.nextIndex]!
@@ -393,6 +402,25 @@ async function failRun(runId: string, message: string) {
 async function runLoop(runId: string) {
   let run = await loadRun(runId)
   if (!run || run.status !== 'running') return
+  const agent = await one<{ backend: string }>('select backend from agents where id = $1', [run.agent_id])
+  if (agent?.backend === 'codex') {
+    const current = run
+    const step: Step = { id: 'codex', tool: 'codex', status: 'running' }
+    try {
+      let progress: Promise<void> | undefined
+      const text = await runCodex(run.llm_messages, () => {
+        progress = patchReply(current.reply_message_id, { steps: [{ ...step, detail: '只读检查仓库' }] })
+        void progress.catch(() => undefined)
+      })
+      await progress
+      await q("update agent_runs set status = 'completed', updated_at = now() where id = $1", [run.id])
+      await patchReply(run.reply_message_id, { body: text, status: 'done', steps: [{ ...step, status: 'done' }] })
+    } catch (error) {
+      await patchReply(run.reply_message_id, { steps: [{ ...step, status: 'error' }] })
+      throw error
+    }
+    return
+  }
   const thread = await transcript(run.thread_root_id)
   const locale = thread.zh ? 'zh' : 'en'
   if (run.queue) {
@@ -475,16 +503,18 @@ async function executeRun(runId: string) {
 export function enqueueRun(runId: string): Promise<void> {
   const prev = locks.get(runId) ?? Promise.resolve()
   const next = prev.catch(() => undefined).then(() => executeRun(runId))
-  locks.set(runId, next.finally(() => {
-    if (locks.get(runId) === next) locks.delete(runId)
-  }))
-  return next
+  const queued = next.finally(() => {
+    if (locks.get(runId) === queued) locks.delete(runId)
+  })
+  locks.set(runId, queued)
+  return queued
 }
 
-async function createRun(agentId: string, channelId: string, rootId: string): Promise<string> {
-  const agent = await one<AgentRow>(`select id, name, handle, system_prompt from agents where id = $1 and enabled`, [agentId])
+async function createRun(agentId: string, channelId: string, rootId: string, request: MessageRow): Promise<string> {
+  const agent = await one<AgentRow>(`select id, name, handle, system_prompt, backend from agents where id = $1 and enabled`, [agentId])
   if (!agent) throw new HttpError(404, 'not_found')
-  const history = await transcript(rootId)
+  const codex = agent.backend === 'codex'
+  const history = await transcript(rootId, codex ? { agentId: agent.id, request } : undefined)
   const reply = await insertMessage({
     channelId,
     threadRootId: rootId,
@@ -493,12 +523,12 @@ async function createRun(agentId: string, channelId: string, rootId: string): Pr
     body: '',
     kind: 'text',
     metadata: {
-      mock: mockMode(),
+      mock: !codex && mockMode(),
       status: 'running',
-      steps: [{ id: 'think', tool: 'think', status: 'running' }],
+      steps: [{ id: codex ? 'codex' : 'think', tool: codex ? 'codex' : 'think', status: 'running' }],
     },
   })
-  const llm: ChatMessage[] = [{ role: 'system', content: buildSystem(agent) }, ...history.messages]
+  const llm: ChatMessage[] = codex ? history.messages : [{ role: 'system', content: buildSystem(agent) }, ...history.messages]
   const id = randomUUID()
   await q(
     `insert into agent_runs (id, agent_id, channel_id, thread_root_id, reply_message_id, status, llm_messages)
@@ -508,11 +538,11 @@ async function createRun(agentId: string, channelId: string, rootId: string): Pr
   return id
 }
 
-export async function triggerAgents(input: { channelId: string; rootId: string; agentIds: string[] }) {
+export async function triggerAgents(input: { channelId: string; rootId: string; request: MessageRow; agentIds: string[] }) {
   const ids = [...new Set(input.agentIds)]
   const tasks: Promise<void>[] = []
   for (const agentId of ids) {
-    const runId = await createRun(agentId, input.channelId, input.rootId)
+    const runId = await createRun(agentId, input.channelId, input.rootId, input.request)
     log('agent run', runId, agentId)
     tasks.push(enqueueRun(runId))
   }

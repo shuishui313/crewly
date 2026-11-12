@@ -57,6 +57,9 @@ create table if not exists agents (
   created_at timestamptz not null default now()
 );
 
+alter table agents add column if not exists backend text not null default 'llm'
+  check (backend in ('llm', 'codex'));
+
 create table if not exists agent_tools (
   agent_id uuid not null references agents(id) on delete cascade,
   tool_name text not null,

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from './api'
+import { Icon } from './icons'
 import { errorText, useI18n, type CopyKey } from './i18n'
 import type { Agent, Message, Step, User } from './types'
 
@@ -154,16 +155,17 @@ export function ApprovalCard({
 
   return (
     <article className="ticket" data-testid="approval-card" data-pending={status === 'pending' ? 'true' : 'false'}>
-      <header>
-        <p>{t('approvalEyebrow')}</p>
-        <h3>{toolLabel(String(meta.tool || ''), t)}</h3>
+      <header className="ticket-header">
+        <span className="approval-symbol"><Icon name="shield" /></span>
+        <div><p>{status === 'pending' ? t('approvalEyebrow') : status === 'approved' ? t('approvedLine') : t('deniedLine')}</p>
+        <h3>{toolLabel(String(meta.tool || ''), t)}</h3></div>
       </header>
       <p className="why">
         <span>{t('approvalWhy')}</span>
         {meta.reason || '—'}
       </p>
-      <div className="params">
-        <span>{t('approvalParams')}</span>
+      <details className="params">
+        <summary>{t('approvalParams')}</summary>
         <dl>
           {Object.entries(args).map(([key, value]) => (
             <div key={key}>
@@ -172,10 +174,9 @@ export function ApprovalCard({
             </div>
           ))}
         </dl>
-      </div>
+      </details>
       {status === 'pending' && allowed ? (
         <div className="ticket-actions">
-          <HoldButton label={t('holdApprove')} hint={t('holdHint')} confirmText={t('approveConfirm')} disabled={busy} onConfirm={() => void act('approve')} />
           <label className="note">
             {t('note')}
             <input value={note} onChange={(event) => setNote(event.target.value)} maxLength={500} />
@@ -183,6 +184,7 @@ export function ApprovalCard({
           <button type="button" className="btn ghost" data-testid="deny" disabled={busy} onClick={() => void act('deny')}>
             {t('notNow')}
           </button>
+          <HoldButton label={t('holdApprove')} hint={t('holdHint')} confirmText={t('approveConfirm')} disabled={busy} onConfirm={() => void act('approve')} />
         </div>
       ) : null}
       {status === 'pending' && !allowed ? <p className="muted">{t('err.forbidden')}</p> : null}
